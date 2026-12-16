@@ -14,7 +14,7 @@
 <title>Shark W&amp;B Rechner</title>
 <meta name="claude:search" content="Weight-and-Balance-Rechner für das Ultraleichtflugzeug Shark 600. Man gibt Leermasse, Leerschwerpunkt, Pilot, Passagier, Gepäck und Kraftstoff über Schieberegler ein und sieht Startmasse und Schwerpunkt in einem Schwerpunktdiagramm. Schlichte Oberfläche mit Reglern und Hüllkurven-Grafik, ähnlich einer Mass-and-Balance-App.">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0d0d);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#e3e3e3,#2a2a2a);--field:light-dark(#b8f5d0,#b8f5d0);--fieldInk:#0b2a18;--track:light-dark(#ececec,#222);--zone:light-dark(#cfcfcf,#3a3a3a);--bad:light-dark(#d4160b,#ff5a4f);--badBg:light-dark(#fde7e5,#3a1311);--warn:light-dark(#9a5b00,#ffc35a);--warnBg:light-dark(#fff3dc,#33260c)}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0d0d);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#e3e3e3,#2a2a2a);--field:light-dark(#c9f7dc,#123d27);--hit:#c8102e;--track:light-dark(#ececec,#222);--zone:light-dark(#cfcfcf,#3a3a3a);--bad:light-dark(#d4160b,#ff5a4f);--badBg:light-dark(#fde7e5,#3a1311);--warn:light-dark(#9a5b00,#ffc35a);--warnBg:light-dark(#fff3dc,#33260c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;overflow-x:clip}
@@ -65,8 +65,9 @@ main{max-width:1240px;margin:0 auto;padding:8px clamp(14px,3vw,24px) 40px;displa
 .ballast{grid-template-columns:auto minmax(0,1fr) auto!important;gap:10px!important}.seg button{padding:8px 14px}}
 .sl{position:relative;padding:16px 14px 30px;margin:-8px 0 -10px;touch-action:pan-y;cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 .trk{position:relative;height:10px;border-radius:5px;background:var(--track);overflow:hidden}
-.zone{position:absolute;top:0;bottom:0;right:0;background:var(--zone)}
-.zone.hot{background:var(--bad);opacity:.45}
+.zone{position:absolute;top:0;bottom:0;right:0;z-index:1;background:var(--zone);opacity:.9}
+.zone.lo{right:auto;left:0}
+.zone.hot{background:var(--bad);opacity:.8}
 .fill{position:absolute;top:0;bottom:0;left:0;background:var(--ink)}
 .sl input[type=range]{position:absolute;top:0;left:0;width:100%;height:100%;margin:0;opacity:0;pointer-events:none}
 .sl .inner{position:relative}
@@ -105,14 +106,15 @@ main{max-width:1240px;margin:0 auto;padding:8px clamp(14px,3vw,24px) 40px;displa
 
 <style>
 .out{display:flex;flex-direction:column;gap:16px}
-.field{background:var(--field);color:var(--fieldInk);border-radius:14px;padding:18px 20px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.field{background:var(--field);color:var(--ink);border:2px solid transparent;border-radius:14px;padding:18px 20px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .field div{display:flex;flex-direction:column}
-.field small{font-size:13px;opacity:.75}
+.field small{font-size:13px;color:var(--mute)}
 .field .num{font-size:clamp(24px,4vw,34px);line-height:1.05;font-weight:700}
 .field .sub{font-size:15px;font-weight:600}
-.field.bad{background:var(--badBg)}
-.field .num,.field .sub{align-self:flex-start;border-radius:6px;padding:0 4px;margin-left:-4px}
-.field .hit{background:var(--bad);color:#fff}
+.field.bad{background:var(--badBg);border-color:var(--bad)}
+.field .num,.field .sub{align-self:flex-start;border-radius:6px;padding:1px 6px;margin-left:-6px}
+.field .hit{background:var(--hit);color:#fff;box-shadow:0 0 0 2px var(--bg)}
+.field .hit::before{content:"! ";font-weight:800}
 @media(max-width:899px){.field{position:fixed;left:0;right:0;bottom:0;z-index:5;border-radius:14px 14px 0 0;padding:10px clamp(14px,3vw,24px) calc(10px + env(safe-area-inset-bottom));box-shadow:0 -4px 16px rgba(0,0,0,.12)}
 .field .num{font-size:22px}.field .sub{font-size:13px}.field small{font-size:12px}
 body{padding-bottom:96px}}
@@ -156,13 +158,13 @@ const PROFILES = {
     },
     envelope: [[17.5,385],[17.7,490],[22.9,600],[31.5,600],[31.5,487],[27.7,425]], // [%MAC, kg]
     inputs: {
-      pilot:     {min:55, max:130, limit:110, pips:[60,70,80,90,100,110,120,130]},
+      pilot:     {min:40, max:130, low:55, limit:110, pips:[40,55,70,85,100,110,130]},
       passenger: {min:0,  max:130, limit:110, pips:[0,20,40,60,80,100,120]},
       baggage:   {min:0,  max:25,  pips:[0,5,10,15,20,25]},
       fuel:      {min:0,  max:150, limit:100, pips:[0,30,60,90,120,150]}
     },
     twoOccupant: 25,     // kg Rücksitz, ab dem Ballast nach vorne gehört
-    maxOccupant: 110, maxPax: 200, maxFuel2: 100,
+    minPilot: 55, maxOccupant: 110, maxPax: 200, maxFuel2: 100,
     chart: {x:[14,33], y:[324,650]}
   },
   'shark472-ul': {
@@ -180,13 +182,13 @@ const PROFILES = {
     envelope: [[17.5,385],[17.667,472.5],[30.61,472.5],[27.7,425]],
     envelopeBeyond: [[17.5,385],[17.7,490],[22.9,600],[31.5,600],[31.5,487],[27.7,425]], // gestrichelt, oberhalb MTOW unzulässig
     inputs: {
-      pilot:     {min:55, max:130, limit:110, pips:[60,70,80,90,100,110,120,130]},
+      pilot:     {min:40, max:130, low:55, limit:110, pips:[40,55,70,85,100,110,130]},
       passenger: {min:0,  max:130, limit:110, pips:[0,20,40,60,80,100,120]},
       baggage:   {min:0,  max:25,  pips:[0,5,10,15,20,25]},
       fuel:      {min:0,  max:150, limit:100, pips:[0,30,60,90,120,150]}
     },
     twoOccupant: 25,
-    maxOccupant: 110, maxPax: 200, maxFuel2: 100,
+    minPilot: 55, maxOccupant: 110, maxPax: 200, maxFuel2: 100,
     chart: {x:[14,33], y:[324,650]}
   }
 };
@@ -229,24 +231,26 @@ function calc(p, s){
   // Schwerpunkt gegen die Grenzen der Hüllkurve auf dieser Masse prüfen (Masse auf den Kurvenbereich begrenzt),
   // Masse getrennt gegen MTOW. Bei der 472er zählt für den Schwerpunkt die volle (gestrichelte) Kontur.
   const cgPoly = p.envelopeBeyond || p.envelope;
+  const minY = Math.min(...cgPoly.map(q => q[1]));
   const check = pt => {
+    pt.below = pt.w < minY - 1e-9;
     const [lo, hi] = cgLimits(cgPoly, pt.w);
-    pt.fwd = pt.cg < lo - 1e-9; pt.aft = pt.cg > hi + 1e-9;
-    pt.cgOk = !pt.fwd && !pt.aft;
+    pt.fwd = !pt.below && pt.cg < lo - 1e-9; pt.aft = !pt.below && pt.cg > hi + 1e-9;
+    pt.cgOk = !pt.below && !pt.fwd && !pt.aft;
     pt.wOk = pt.w <= p.mtow + 1e-9;
     pt.ok = pt.cgOk && pt.wOk;
   };
   check(zf); check(to);
   const warnings = [];
-  const side = pt => pt.fwd ? 'zu weit vorne' : 'zu weit hinten';
+  const side = pt => pt.below ? 'Masse unterhalb der Hüllkurve' : pt.fwd ? 'zu weit vorne' : 'zu weit hinten';
   if(!to.cgOk) warnings.push(`Schwerpunkt beim Start außerhalb der Hüllkurve (${side(to)})`);
   if(!zf.cgOk) warnings.push(`Schwerpunkt ohne Kraftstoff außerhalb der Hüllkurve (${side(zf)})`);
   if(!to.wOk) warnings.push(`Startmasse über MTOW ${p.mtow.toLocaleString('de-DE')} kg`);
-  if(!zf.wOk) warnings.push(`Schon ohne Kraftstoff über MTOW ${p.mtow.toLocaleString('de-DE')} kg`);
   const cautions = [];
   const occ = s.pilot > p.maxOccupant || s.passenger > p.maxOccupant;
   const pax = s.pilot + s.passenger > p.maxPax;
   const fuel = s.passenger > p.twoOccupant && s.fuel > p.maxFuel2;
+  if(s.pilot < p.minPilot) cautions.push(`Pilot unter Mindestgewicht ${p.minPilot} kg`);
   if(occ) cautions.push(`Einzelner Insasse über ${p.maxOccupant} kg`);
   if(pax) cautions.push(`Insassen zusammen über ${p.maxPax} kg`);
   if(fuel) cautions.push(`Mehr als ${p.maxFuel2} L Kraftstoff mit 2 Insassen`);
@@ -287,7 +291,7 @@ function buildRows(){
       <div class="sl">
         <input type="range" id="r-${r.k}" aria-label="${r.lbl}">
         <div class="inner">
-          <div class="trk"><div class="zone" id="z-${r.k}"></div><div class="fill" id="f-${r.k}"></div></div>
+          <div class="trk"><div class="zone lo" id="zl-${r.k}"></div><div class="zone" id="z-${r.k}"></div><div class="fill" id="f-${r.k}"></div></div>
           <span class="thumb" id="t-${r.k}"></span>
           <div class="pips" id="p-${r.k}"></div>
         </div>
@@ -356,6 +360,7 @@ function layoutRows(){
     $('p-'+r.k).innerHTML = pips.map(x => `<i style="left:${(x-lo)/(hi-lo)*100}%">${x}</i>`).join('');
     const z = $('z-'+r.k);
     z.style.width = c.limit ? (100 - pct(c.limit)) + '%' : '0';
+    $('zl-'+r.k).style.width = c.low ? pct(c.low) + '%' : '0';
   });
 }
 function niceTicks(lo, hi){
@@ -402,6 +407,7 @@ function render(){
     $('f-'+r.k).style.width = pct + '%';
     $('t-'+r.k).style.left = pct + '%';
     $('z-'+r.k).classList.toggle('hot', c.limit != null && v > c.limit);
+    $('zl-'+r.k).classList.toggle('hot', c.low != null && v < c.low);
   });
 
   $('prelim').style.display = P.preliminary ? 'block' : 'none';
