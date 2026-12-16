@@ -371,7 +371,6 @@ function setVal(r, shown, live){
   if(!isFinite(v)) v = c.min;
   v = Math.max(c.min, Math.min(c.max, v));
   st[r.k] = v;
-  if(r.k === 'passenger') st.ballastFront = v > P.twoOccupant;
   st.edited = true;
   if(live){ scheduleRender(); } else { save(); render(); }
 }
