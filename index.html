@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Shark W&amp;B">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<title>Shark W&amp;B Rechner</title>
+<meta name="claude:search" content="Weight-and-Balance-Rechner für das Ultraleichtflugzeug Shark 600. Man gibt Leermasse, Leerschwerpunkt, Pilot, Passagier, Gepäck und Kraftstoff über Schieberegler ein und sieht Startmasse und Schwerpunkt in einem Schwerpunktdiagramm. Schlichte Oberfläche mit Reglern und Hüllkurven-Grafik, ähnlich einer Mass-and-Balance-App.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0d0d);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#e3e3e3,#2a2a2a);--field:light-dark(#b8f5d0,#b8f5d0);--fieldInk:#0b2a18;--track:light-dark(#ececec,#222);--zone:light-dark(#cfcfcf,#3a3a3a);--bad:light-dark(#d4160b,#ff5a4f);--badBg:light-dark(#fde7e5,#3a1311);--warn:light-dark(#9a5b00,#ffc35a);--warnBg:light-dark(#fff3dc,#33260c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:inherit;letter-spacing:-.01em}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{border-bottom:3px solid var(--ink);padding-top:env(safe-area-inset-top);padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+.hdr{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between;padding:12px clamp(14px,3vw,24px);max-width:1240px;margin:0 auto}
+@media(max-width:520px){.hdr-r{width:100%}.hdr-r select{flex:1}}
+header h1{margin:0;font-size:22px;line-height:1.1}
+header select{font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);min-height:44px}
+.hdr-r{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.units{display:flex;border:1px solid var(--ink);border-radius:999px;overflow:hidden}
+.units button{border:0;background:none;padding:8px 14px;min-height:40px;cursor:pointer}
+.units button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+</style>
+<header><div class="hdr">
+  <h1>Shark W&amp;B</h1>
+  <div class="hdr-r">
+    <select id="profile" aria-label="Zertifizierungsbasis"></select>
+    <div class="units" role="group" aria-label="Einheiten">
+      <button id="u-met" aria-pressed="true">kg · L</button>
+      <button id="u-imp" aria-pressed="false">lbs · gal</button>
+    </div>
+  </div>
+</div></header>
+
+<style>
+main{max-width:1240px;margin:0 auto;padding:8px clamp(14px,3vw,24px) 40px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(20px,3vw,40px);align-items:start}
+.out{position:sticky;top:12px}
+@media(max-width:899px){main{grid-template-columns:minmax(0,1fr)}.out{position:static}}
+.empty{display:flex;flex-wrap:wrap;gap:12px 20px;padding:14px 0 18px;border-bottom:1px solid var(--line)}
+.empty label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute)}
+.empty input{width:120px;font-size:18px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);min-height:44px}
+.sample{font-size:13px;color:var(--mute);margin:8px 0 0}
+.row{display:grid;grid-template-columns:110px minmax(0,1fr) 96px;gap:14px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+.row .lbl{font-weight:600}
+.row .val{display:flex;align-items:center;gap:6px;justify-content:flex-end}
+.row .val input{width:64px;text-align:right;font-size:17px;padding:6px 6px;border:1px solid var(--line);border-radius:8px;background:var(--bg);min-height:40px}
+.row .val span{font-size:14px;color:var(--mute);width:28px}
+@media(max-width:560px){.row{grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;padding:12px 0}.row .sl{grid-column:1/-1;grid-row:2}
+.ballast{grid-template-columns:auto minmax(0,1fr) auto!important;gap:10px!important}.seg button{padding:8px 14px}}
+.sl{position:relative;padding:0 11px 20px;touch-action:pan-y}
+.trk{position:relative;height:10px;border-radius:5px;background:var(--track);overflow:hidden}
+.zone{position:absolute;top:0;bottom:0;right:0;background:var(--zone)}
+.zone.hot{background:var(--bad);opacity:.45}
+.fill{position:absolute;top:0;bottom:0;left:0;background:var(--ink)}
+.sl input[type=range]{position:absolute;top:-14px;left:0;width:100%;height:38px;margin:0;opacity:0;cursor:pointer}
+.sl .inner{position:relative}
+.sl input[type=range]{z-index:2}
+.thumb{position:absolute;top:-6px;width:22px;height:22px;margin-left:-11px;border-radius:50%;background:var(--bg);border:3px solid var(--ink);pointer-events:none}
+.sl:has(input:focus-visible) .thumb{outline:3px solid var(--ink);outline-offset:2px}
+.pips{position:absolute;left:0;right:0;top:14px;height:16px;font-size:12px;color:var(--mute)}
+.pips i{position:absolute;transform:translateX(-50%);font-style:normal;white-space:nowrap}
+.ballast{display:grid;grid-template-columns:110px minmax(0,1fr) 96px;gap:14px;align-items:center;padding:14px 0}
+.seg{display:flex;justify-self:center;border:1px solid var(--ink);border-radius:999px;overflow:hidden}
+.seg button{border:0;background:none;padding:8px 18px;min-height:44px;cursor:pointer;color:var(--mute)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:600}
+.hint{font-size:13px;color:var(--mute);grid-column:1/-1;margin-top:-6px}
+</style>
+<main>
+<section aria-label="Eingaben">
+  <div class="empty">
+    <label>Leermasse <span style="display:flex;gap:6px;align-items:center"><input id="in-ew" inputmode="decimal" type="number" step="1"><b id="u-ew" style="font-weight:400">kg</b></span></label>
+    <label>Leermassenschwerpunkt <span style="display:flex;gap:6px;align-items:center"><input id="in-ecg" inputmode="decimal" type="number" step="0.01"><b style="font-weight:400">% MAC</b></span></label>
+  </div>
+  <p class="alert" id="prelim" style="background:var(--warnBg);color:var(--warn);margin:12px 0 0"></p>
+  <p class="sample" id="sample-note">Beispielwerte. Trage die Werte aus dem Wägeprotokoll deines Flugzeugs ein (ohne beweglichen Ballast).</p>
+  <div id="rows"></div>
+  <div class="ballast" id="ballast-row">
+    <span class="lbl" style="font-weight:600">Ballast</span>
+    <div class="seg" role="group" aria-label="Position des beweglichen Ballasts">
+      <button id="b-front" aria-pressed="false">Vorne</button>
+      <button id="b-rear" aria-pressed="true">Hinten</button>
+    </div>
+    <div class="val" style="text-align:right"><span class="num" id="b-w" style="font-size:17px">6</span> <span id="u-b" style="color:var(--mute);font-size:14px">kg</span></div>
+    <p class="hint" id="b-hint"></p>
+  </div>
+</section>
+
+<style>
+.out{display:flex;flex-direction:column;gap:16px}
+.field{background:var(--field);color:var(--fieldInk);border-radius:14px;padding:18px 20px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.field div{display:flex;flex-direction:column}
+.field small{font-size:13px;opacity:.75}
+.field .num{font-size:clamp(24px,4vw,34px);line-height:1.05;font-weight:700}
+.field .sub{font-size:15px;font-weight:600}
+.field.bad{background:var(--badBg);color:var(--bad)}
+@media(max-width:899px){.field{position:fixed;left:0;right:0;bottom:0;z-index:5;border-radius:14px 14px 0 0;padding:10px clamp(14px,3vw,24px) calc(10px + env(safe-area-inset-bottom));box-shadow:0 -4px 16px rgba(0,0,0,.12)}
+.field .num{font-size:22px}.field .sub{font-size:13px}.field small{font-size:12px}
+body{padding-bottom:96px}}
+#chart{width:100%;height:clamp(300px,62vw,460px);display:block}
+@media(min-width:900px){#chart{height:clamp(340px,52vh,520px)}}
+.alert{border-radius:10px;padding:12px 14px;font-size:15px;display:none}
+.alert b{display:block;margin-bottom:2px}
+.alert ul{margin:0;padding-left:18px}
+#warn{background:var(--badBg);color:var(--bad);font-weight:600}
+#caut{background:var(--warnBg);color:var(--warn)}
+.legal{font-size:13px;color:var(--mute);border-top:1px solid var(--line);padding-top:12px;margin:0}
+</style>
+<section class="out" aria-label="Ergebnis">
+  <div class="field" id="field">
+    <div><small>Start</small><span class="num" id="o-to-w">–</span><span class="sub" id="o-to-cg">–</span></div>
+    <div><small>Ohne Kraftstoff</small><span class="num" id="o-zf-w">–</span><span class="sub" id="o-zf-cg">–</span></div>
+    <div><small>Kraftstoff</small><span class="num" id="o-fuel">–</span><span class="sub" id="o-fuel-v">–</span></div>
+  </div>
+  <div class="alert" id="warn" role="alert"><b>WARNUNG</b>Schwerpunkt außerhalb der Hüllkurve</div>
+  <div class="alert" id="caut"><b>VORSICHT</b><ul id="caut-list"></ul></div>
+  <svg id="chart" role="img" aria-label="Schwerpunkt-Hüllkurve mit Start- und Nullkraftstoffpunkt"></svg>
+  <p class="legal">Inoffizieller Nachbau, kein Produkt des Herstellers. Daten Shark 600: Flughandbuch SHARK600_MA_168 Rev. B. Die Berechnung ersetzt nicht die Prüfung mit den Diagrammen in Abschnitt 6 des Flughandbuchs. Die Verantwortung für die korrekte Beladung liegt beim Piloten.</p>
+</section>
+</main>
+
+<script>
+{
+/* ---------- Flugzeugprofile: alle typspezifischen Daten hier ---------- */
+const PROFILES = {
+  'shark600-ltf': {
+    name: '600 kg · LTF-UL',
+    doc: 'SHARK600_MA_168 Rev. B',
+    mtow: 600,
+    mac: 1237, refMac: 114,          // mm, Vorderkante MAC hinter Bezugspunkt
+    fuelDensity: 0.72,               // kg/L
+    ballast: 6,                      // kg
+    arms: {                          // mm hinter Bezugspunkt
+      fuel: 689, passenger: 1273, baggage: 1894,
+      ballastRear: 2236, ballastFront: -1403,
+      pilot: [[55, 369], [110, 416]] // linear, oberhalb 110 kg konstant
+    },
+    envelope: [[17.5,385],[17.7,490],[22.9,600],[31.5,600],[31.5,487],[27.7,425]], // [%MAC, kg]
+    inputs: {
+      pilot:     {min:55, max:130, limit:110, pips:[60,70,80,90,100,110,120,130]},
+      passenger: {min:0,  max:130, limit:110, pips:[0,20,40,60,80,100,120]},
+      baggage:   {min:0,  max:25,  pips:[0,5,10,15,20,25]},
+      fuel:      {min:0,  max:150, limit:100, pips:[0,30,60,90,120,150]}
+    },
+    twoOccupant: 25,     // kg Rücksitz, ab dem Ballast nach vorne gehört
+    maxOccupant: 110, maxPax: 200, maxFuel2: 100,
+    chart: {x:[14,33], y:[324,650]}
+  },
+  'shark472-ul': {
+    name: '472,5 kg · UL',
+    preliminary: 'Vorläufige Daten ohne Flughandbuch: Hebelarme wie Shark 600, kein beweglicher Ballast, Hüllkurve der 600-kg-Version, oberhalb 472,5 kg gestrichelt und unzulässig. Nicht für den Flugbetrieb verwenden, bis die Werte mit dem Handbuch der 472,5-kg-Version geprüft sind.',
+    mtow: 472.5,
+    mac: 1237, refMac: 114,
+    fuelDensity: 0.72,
+    ballast: 0,                      // kein beweglicher Ballast
+    arms: {
+      fuel: 689, passenger: 1273, baggage: 1894,
+      ballastRear: 0, ballastFront: 0,
+      pilot: [[55, 369], [110, 416]]
+    },
+    envelope: [[17.5,385],[17.667,472.5],[30.61,472.5],[27.7,425]],
+    envelopeBeyond: [[17.5,385],[17.7,490],[22.9,600],[31.5,600],[31.5,487],[27.7,425]], // gestrichelt, oberhalb MTOW unzulässig
+    inputs: {
+      pilot:     {min:55, max:130, limit:110, pips:[60,70,80,90,100,110,120,130]},
+      passenger: {min:0,  max:130, limit:110, pips:[0,20,40,60,80,100,120]},
+      baggage:   {min:0,  max:25,  pips:[0,5,10,15,20,25]},
+      fuel:      {min:0,  max:150, limit:100, pips:[0,30,60,90,120,150]}
+    },
+    twoOccupant: 25,
+    maxOccupant: 110, maxPax: 200, maxFuel2: 100,
+    chart: {x:[14,33], y:[324,650]}
+  }
+};
+
+/* ---------- Rechenkern (rein, ohne Oberfläche) ---------- */
+function pilotArm(p, w){
+  const [[w1,a1],[w2,a2]] = p.arms.pilot;
+  return Math.min(a2, a1 + (a2-a1)/(w2-w1)*(w-w1));
+}
+function inside(poly, x, y){
+  let c = false;
+  for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+    const [xi,yi]=poly[i],[xj,yj]=poly[j];
+    if(((yi>y)!==(yj>y)) && x < (xj-xi)*(y-yi)/(yj-yi)+xi) c=!c;
+  }
+  return c;
+}
+function calc(p, s){
+  const fuelKg = s.fuel * p.fuelDensity;
+  const bArm = s.ballastFront ? p.arms.ballastFront : p.arms.ballastRear;
+  const emptyM = (s.ecg/100*p.mac + p.refMac) * s.ew;
+  const zfW = s.ew + s.pilot + s.passenger + s.baggage + p.ballast;
+  const zfM = emptyM + s.pilot*pilotArm(p,s.pilot) + s.passenger*p.arms.passenger + s.baggage*p.arms.baggage + p.ballast*bArm;
+  const toW = zfW + fuelKg, toM = zfM + fuelKg*p.arms.fuel;
+  const cg = (m,w) => (m/w - p.refMac)/p.mac*100;
+  const zf = {w:zfW, cg:cg(zfM,zfW)}, to = {w:toW, cg:cg(toM,toW)};
+  zf.ok = inside(p.envelope, zf.cg, zf.w);
+  to.ok = inside(p.envelope, to.cg, to.w);
+  const cautions = [];
+  if(s.pilot > p.maxOccupant || s.passenger > p.maxOccupant) cautions.push(`Einzelner Insasse über ${p.maxOccupant} kg`);
+  if(s.pilot + s.passenger > p.maxPax) cautions.push(`Insassen zusammen über ${p.maxPax} kg`);
+  if(zfW > p.mtow || toW > p.mtow) cautions.push(`Startmasse über MTOW ${p.mtow.toLocaleString('de-DE')} kg`);
+  if(s.passenger > p.twoOccupant && s.fuel > p.maxFuel2) cautions.push(`Mehr als ${p.maxFuel2} L Kraftstoff mit 2 Insassen`);
+  return {zf, to, fuelKg, cautions, ok: zf.ok && to.ok};
+}
+window.calcWB = calc; window.PROFILES = PROFILES;
+
+/* ---------- Zustand ---------- */
+const KG = 0.45359237, GAL = 3.785411784;
+const store = {
+  get(k,d){try{const v=localStorage.getItem('sharkwb.'+k);return v===null?d:JSON.parse(v)}catch(e){return d}},
+  set(k,v){try{localStorage.setItem('sharkwb.'+k,JSON.stringify(v))}catch(e){}}
+};
+let pid = store.get('profile','shark600-ltf'); if(!PROFILES[pid]) pid='shark600-ltf';
+let P = PROFILES[pid];
+const st = Object.assign({ew:330, ecg:15.0, pilot:55, passenger:0, baggage:0, fuel:0, ballastFront:false, imperial:false, edited:false}, store.get('state',{}));
+const save = () => store.set('state', st);
+
+/* Einheiten: intern immer kg und L */
+const wF = () => st.imperial ? 1/KG : 1;
+const vF = () => st.imperial ? 1/GAL : 1;
+const wU = () => st.imperial ? 'lbs' : 'kg';
+const vU = () => st.imperial ? 'gal' : 'L';
+
+/* ---------- Regler aufbauen ---------- */
+const ROWS = [
+  {k:'pilot', lbl:'Pilot', vol:false},
+  {k:'passenger', lbl:'Passagier', vol:false},
+  {k:'baggage', lbl:'Gepäck', vol:false},
+  {k:'fuel', lbl:'Kraftstoff', vol:true}
+];
+const $ = id => document.getElementById(id);
+function buildRows(){
+  $('rows').innerHTML = ROWS.map(r => `
+    <div class="row">
+      <label class="lbl" for="r-${r.k}">${r.lbl}</label>
+      <div class="sl">
+        <input type="range" id="r-${r.k}" aria-label="${r.lbl}">
+        <div class="inner">
+          <div class="trk"><div class="zone" id="z-${r.k}"></div><div class="fill" id="f-${r.k}"></div></div>
+          <span class="thumb" id="t-${r.k}"></span>
+          <div class="pips" id="p-${r.k}"></div>
+        </div>
+      </div>
+      <div class="val"><input type="number" inputmode="decimal" id="n-${r.k}" aria-label="${r.lbl} Wert"><span id="u-${r.k}"></span></div>
+    </div>`).join('');
+  ROWS.forEach(r => {
+    const rng = $('r-'+r.k), num = $('n-'+r.k);
+    rng.addEventListener('input', () => setVal(r, +rng.value));
+    num.addEventListener('change', () => setVal(r, +num.value));
+  });
+}
+function conv(r){ return r.vol ? vF() : wF(); }
+function setVal(r, shown){
+  const c = P.inputs[r.k], f = conv(r);
+  let v = shown / f;
+  if(!isFinite(v)) v = c.min;
+  v = Math.max(c.min, Math.min(c.max, v));
+  st[r.k] = v;
+  if(r.k === 'passenger') st.ballastFront = v > P.twoOccupant;
+  st.edited = true; save(); render();
+}
+function layoutRows(){
+  ROWS.forEach(r => {
+    const c = P.inputs[r.k], f = conv(r);
+    const lo = c.min*f, hi = c.max*f;
+    const rng = $('r-'+r.k);
+    rng.min = lo; rng.max = hi; rng.step = (r.vol && st.imperial) ? 0.1 : 1;
+    $('u-'+r.k).textContent = r.vol ? vU() : wU();
+    const pct = x => (x - c.min)/(c.max - c.min)*100;
+    const pips = st.imperial ? niceTicks(lo, hi) : c.pips.map(x=>x);
+    $('p-'+r.k).innerHTML = pips.map(x => `<i style="left:${(x-lo)/(hi-lo)*100}%">${x}</i>`).join('');
+    const z = $('z-'+r.k);
+    z.style.width = c.limit ? (100 - pct(c.limit)) + '%' : '0';
+  });
+}
+function niceTicks(lo, hi){
+  const span = hi - lo, raw = span/6, mag = 10**Math.floor(Math.log10(raw));
+  const step = [1,2,2.5,5,10].map(m=>m*mag).find(s=>s>=raw);
+  const out = []; for(let x=Math.ceil(lo/step)*step; x<=hi+1e-9; x+=step) out.push(+x.toFixed(2));
+  return out;
+}
+
+/* ---------- Leermasse ---------- */
+$('in-ew').addEventListener('change', e => { const v = +e.target.value / wF(); if(isFinite(v)&&v>0){st.ew = Math.min(v, 999/wF()*wF()); st.edited=true; save();} render(); });
+$('in-ecg').addEventListener('change', e => { const v = +e.target.value; if(isFinite(v)){st.ecg = Math.min(v,99); st.edited=true; save();} render(); });
+
+/* ---------- Ballast ---------- */
+$('b-front').addEventListener('click', () => { st.ballastFront = true; save(); render(); });
+$('b-rear').addEventListener('click', () => { st.ballastFront = false; save(); render(); });
+
+/* ---------- Einheiten & Profil ---------- */
+$('u-met').addEventListener('click', () => { st.imperial=false; save(); layoutRows(); render(); });
+$('u-imp').addEventListener('click', () => { st.imperial=true; save(); layoutRows(); render(); });
+$('profile').innerHTML = Object.entries(PROFILES).map(([k,p]) => `<option value="${k}">${p.name}</option>`).join('');
+$('profile').value = pid;
+$('profile').addEventListener('change', e => { pid = e.target.value; P = PROFILES[pid]; store.set('profile',pid); layoutRows(); render(); });
+
+/* ---------- Darstellung ---------- */
+const fmt = (x,d=0) => x.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});
+let last = null;
+function render(){
+  $('u-met').setAttribute('aria-pressed', !st.imperial);
+  $('u-imp').setAttribute('aria-pressed', st.imperial);
+  $('u-ew').textContent = wU(); $('u-b').textContent = wU();
+  $('b-w').textContent = fmt(P.ballast*wF());
+  const ewEl = $('in-ew'), ecgEl = $('in-ecg');
+  if(document.activeElement !== ewEl) ewEl.value = Math.round(st.ew*wF());
+  if(document.activeElement !== ecgEl) ecgEl.value = (+st.ecg).toFixed(2);
+  $('sample-note').style.display = st.edited ? 'none' : 'block';
+
+  ROWS.forEach(r => {
+    const c = P.inputs[r.k], f = conv(r), v = st[r.k];
+    const shown = (r.vol && st.imperial) ? Math.round(v*f*10)/10 : Math.round(v*f);
+    $('r-'+r.k).value = v*f;
+    if(document.activeElement !== $('n-'+r.k)) $('n-'+r.k).value = shown;
+    const pct = (v - c.min)/(c.max - c.min)*100;
+    $('f-'+r.k).style.width = pct + '%';
+    $('t-'+r.k).style.left = pct + '%';
+    $('z-'+r.k).classList.toggle('hot', c.limit != null && v > c.limit);
+  });
+
+  $('prelim').style.display = P.preliminary ? 'block' : 'none';
+  $('prelim').textContent = P.preliminary || '';
+  $('ballast-row').style.display = P.ballast ? 'grid' : 'none';
+  $('b-front').setAttribute('aria-pressed', st.ballastFront);
+  $('b-rear').setAttribute('aria-pressed', !st.ballastFront);
+  const rec = st.passenger > P.twoOccupant;
+  $('b-hint').textContent = (rec ? 'Mit Passagier oder mehr als ' : 'Solo, Rücksitz bis ') + P.twoOccupant + ' kg: Ballast ' + (rec ? 'vorne' : 'hinten') + '. Position vor dem Flug sichtbar prüfen.' + (rec !== st.ballastFront ? ' Achtung: Ballastposition weicht von der Empfehlung ab.' : '');
+
+  const res = calc(P, st); last = res;
+  $('o-to-w').textContent = fmt(res.to.w*wF()) + ' ' + wU();
+  $('o-to-cg').textContent = fmt(res.to.cg,1) + ' % MAC';
+  $('o-zf-w').textContent = fmt(res.zf.w*wF()) + ' ' + wU();
+  $('o-zf-cg').textContent = fmt(res.zf.cg,1) + ' % MAC';
+  $('o-fuel').textContent = fmt(res.fuelKg*wF()) + ' ' + wU();
+  $('o-fuel-v').textContent = (st.imperial ? fmt(st.fuel/GAL,1) : fmt(st.fuel)) + ' ' + vU();
+  $('field').classList.toggle('bad', !res.ok);
+  $('warn').style.display = res.ok ? 'none' : 'block';
+  $('caut').style.display = res.cautions.length ? 'block' : 'none';
+  $('caut-list').innerHTML = res.cautions.map(t => `<li>${t}</li>`).join('');
+  draw();
+}
+
+/* ---------- Diagramm ---------- */
+const svg = $('chart');
+function draw(){
+  if(!last) return;
+  const W = svg.clientWidth || 400, H = svg.clientHeight || 380;
+  const m = {l:52, r:16, t:16, b:40};
+  const f = wF();
+  const x0 = P.chart.x[0], x1 = Math.max(P.chart.x[1], Math.ceil(last.to.cg+1), Math.ceil(last.zf.cg+1));
+  const xlo = Math.min(x0, Math.floor(Math.min(last.to.cg, last.zf.cg, st.ecg)-1));
+  const y0 = P.chart.y[0]*f, y1 = Math.max(P.chart.y[1], last.to.w+20)*f;
+  const ylo = Math.min(y0, Math.min(st.ew, last.zf.w)*f - 10);
+  const sx = x => m.l + (x - xlo)/(x1 - xlo)*(W - m.l - m.r);
+  const sy = y => H - m.b - (y - ylo)/(y1 - ylo)*(H - m.t - m.b);
+  const ink = getComputedStyle(document.body).color;
+  const bad = getComputedStyle(document.documentElement).getPropertyValue('--bad').trim() || 'red';
+  let g = '';
+  for(let x = Math.ceil(xlo/2)*2; x <= x1; x += 2){
+    g += `<line x1="${sx(x)}" x2="${sx(x)}" y1="${m.t}" y2="${H-m.b}" stroke="currentColor" stroke-opacity=".08"/>`;
+    g += `<text x="${sx(x)}" y="${H-m.b+18}" text-anchor="middle" font-size="12" fill="currentColor" fill-opacity=".6">${x}</text>`;
+  }
+  const ys = st.imperial ? 100 : 50;
+  for(let y = Math.ceil(ylo/ys)*ys; y <= y1; y += ys){
+    g += `<line x1="${m.l}" x2="${W-m.r}" y1="${sy(y)}" y2="${sy(y)}" stroke="currentColor" stroke-opacity=".08"/>`;
+    g += `<text x="${m.l-8}" y="${sy(y)+4}" text-anchor="end" font-size="12" fill="currentColor" fill-opacity=".6">${y}</text>`;
+  }
+  g += `<text x="${W-m.r}" y="${H-6}" text-anchor="end" font-size="12" fill="currentColor">Schwerpunkt (% MAC)</text>`;
+  g += `<text transform="translate(14 ${m.t}) rotate(-90)" text-anchor="end" font-size="12" fill="currentColor">Masse (${wU()})</text>`;
+  const env = P.envelope.map(([x,y]) => `${sx(x)},${sy(y*f)}`).join(' ');
+  if(P.envelopeBeyond){
+    const full = P.envelopeBeyond.map(([x,y]) => `${sx(x)},${sy(y*f)}`).join(' ');
+    g += `<polygon points="${full}" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="1.5" stroke-dasharray="6 5"/>`;
+    g += `<line x1="${m.l}" x2="${W-m.r}" y1="${sy(P.mtow*f)}" y2="${sy(P.mtow*f)}" stroke="${bad}" stroke-width="1.5" stroke-dasharray="2 4"/>`;
+  }
+  g += `<polygon points="${env}" fill="${last.ok ? 'rgba(184,245,208,.45)' : 'rgba(212,22,11,.08)'}" stroke="${last.ok ? ink : bad}" stroke-width="${last.ok ? 2 : 2.5}"/>`;
+  // MTOW-Beschriftung
+  g += `<text x="${sx(27)}" y="${sy(P.mtow*f)-6}" text-anchor="middle" font-size="11" fill="${P.envelopeBeyond ? bad : 'currentColor'}" fill-opacity="${P.envelopeBeyond ? 1 : .6}">MTOW ${fmt(P.mtow*f, Number.isInteger(P.mtow*f)?0:1)} ${wU()}</text>`;
+  const pE = [sx(+st.ecg), sy(st.ew*f)], pZ = [sx(last.zf.cg), sy(last.zf.w*f)], pT = [sx(last.to.cg), sy(last.to.w*f)];
+  g += `<line x1="${pZ[0]}" y1="${pZ[1]}" x2="${pT[0]}" y2="${pT[1]}" stroke="currentColor" stroke-width="2"/>`;
+  const dot = (p, ok, lbl, anchor) => `<circle cx="${p[0]}" cy="${p[1]}" r="5.5" fill="${ok ? 'currentColor' : bad}"/><text x="${p[0] + (anchor==='end'?-10:10)}" y="${p[1]+4}" text-anchor="${anchor}" font-size="12" font-weight="600" fill="${ok ? 'currentColor' : bad}">${lbl}</text>`;
+  g += `<circle cx="${pE[0]}" cy="${pE[1]}" r="4" fill="none" stroke="currentColor" stroke-width="1.5"/><text x="${pE[0]+8}" y="${pE[1]+4}" font-size="11" fill="currentColor" fill-opacity=".6">leer</text>`;
+  const right = Math.max(pT[0],pZ[0]) < W*0.65, a = right ? 'start' : 'end';
+  const lab = (p, ok, t, dy) => `<circle cx="${p[0]}" cy="${p[1]}" r="5.5" fill="${ok ? 'currentColor' : bad}"/><text x="${p[0] + (a==='end'?-10:10)}" y="${p[1]+dy}" text-anchor="${a}" font-size="12" font-weight="600" fill="${ok ? 'currentColor' : bad}">${t}</text>`;
+  const sep = Math.abs(pT[1]-pZ[1]) < 16;
+  g += lab(pZ, last.zf.ok, 'ohne Kraftstoff', sep ? 18 : 4);
+  g += lab(pT, last.to.ok, 'Start', sep ? -8 : 4);
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = g;
+}
+const ro = new ResizeObserver(draw); ro.observe(svg);
+
+buildRows(); layoutRows(); render();
+
+/* Offline-Funktion (nur auf eigener Webadresse) */
+try{
+  if('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
+    navigator.serviceWorker.register('sw.js').catch(()=>{});
+  }
+}catch(e){}
+}
+</script>
+</body>
+</html>
