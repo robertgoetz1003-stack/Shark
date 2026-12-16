@@ -63,7 +63,7 @@ main{max-width:1240px;margin:0 auto;padding:8px clamp(14px,3vw,24px) 40px;displa
 .row .val span{font-size:14px;color:var(--mute);width:28px}
 @media(max-width:560px){.row{grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;padding:12px 0}.row .sl{grid-column:1/-1;grid-row:2}
 .ballast{grid-template-columns:auto minmax(0,1fr) auto!important;gap:10px!important}.seg button{padding:8px 14px}}
-.sl{position:relative;padding:16px 14px 30px;margin:-8px 0 -10px;touch-action:pan-y;cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+.sl{position:relative;padding:16px 14px 30px;margin:-8px 0 -10px;touch-action:pan-y;cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .trk{position:relative;height:10px;border-radius:5px;background:var(--track);overflow:hidden}
 .zone{position:absolute;top:0;bottom:0;right:0;z-index:1;background:var(--zone);opacity:.9}
 .zone.lo{right:auto;left:0}
@@ -306,47 +306,74 @@ function buildRows(){
   });
 }
 function conv(r){ return r.vol ? vF() : wF(); }
-/* Tippen oder waagerecht ziehen irgendwo auf der Fläche; senkrechtes Wischen scrollt die Seite */
+/* Regler-Bedienung
+   Touch: Sobald eine Geste eher waagerecht ist, wird Scrollen für diese Geste blockiert
+   (touchmove mit preventDefault, nicht passiv) und senkrechtes Abdriften ignoriert.
+   Eine eher senkrechte Geste scrollt die Seite und verändert nichts. Kurzer Tipp setzt den Wert.
+   Maus/Stift: Pointer-Ereignisse mit Capture. */
 function attachPointer(r, rng){
   const sl = rng.closest('.sl'), trk = sl.querySelector('.trk');
-  let start = null, drag = false;
   const valueAt = x => {
     const b = trk.getBoundingClientRect();
     const t = Math.max(0, Math.min(1, (x - b.left) / b.width));
     const lo = +rng.min, hi = +rng.max, step = +rng.step || 1;
     return Math.round((lo + t*(hi - lo)) / step) * step;
   };
-  sl.addEventListener('pointerdown', e => {
-    if(e.button > 0) return;
-    start = {x:e.clientX, y:e.clientY, id:e.pointerId};
-    drag = e.pointerType === 'mouse';
-    if(drag){ sl.setPointerCapture(e.pointerId); sl.classList.add('drag'); setVal(r, valueAt(e.clientX)); e.preventDefault(); }
-  });
-  sl.addEventListener('pointermove', e => {
-    if(!start || e.pointerId !== start.id) return;
-    const dx = e.clientX - start.x, dy = e.clientY - start.y;
-    if(!drag && Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy)){
-      drag = true; sl.classList.add('drag');
-      try{ sl.setPointerCapture(e.pointerId); }catch(_){}
+  const begin = () => sl.classList.add('drag');
+  const finish = () => { sl.classList.remove('drag'); save(); };
+
+  // --- Touch
+  let t0 = null, mode = null; // mode: null (offen), 'drag', 'scroll'
+  sl.addEventListener('touchstart', e => {
+    if(e.touches.length !== 1){ t0 = null; return; }
+    const t = e.touches[0]; t0 = {x:t.clientX, y:t.clientY, id:t.identifier}; mode = null;
+  }, {passive:true});
+  sl.addEventListener('touchmove', e => {
+    if(!t0) return;
+    const t = [...e.changedTouches].find(q => q.identifier === t0.id); if(!t) return;
+    const dx = t.clientX - t0.x, dy = t.clientY - t0.y;
+    if(mode === null){
+      if(Math.abs(dx) >= Math.abs(dy)){
+        if(e.cancelable) e.preventDefault();          // Scrollen gar nicht erst anlaufen lassen
+        if(Math.abs(dx) > 3){ mode = 'drag'; begin(); }
+      } else if(Math.abs(dy) > 6){ mode = 'scroll'; }
     }
-    if(drag){ setVal(r, valueAt(e.clientX)); e.preventDefault(); }
+    if(mode === 'drag'){ if(e.cancelable) e.preventDefault(); setVal(r, valueAt(t.clientX), true); }
+  }, {passive:false});
+  sl.addEventListener('touchend', e => {
+    if(!t0) return;
+    const t = [...e.changedTouches].find(q => q.identifier === t0.id); if(!t) return;
+    if(mode === null && Math.hypot(t.clientX - t0.x, t.clientY - t0.y) < 10){ setVal(r, valueAt(t.clientX)); if(e.cancelable) e.preventDefault(); }
+    if(mode === 'drag') finish();
+    t0 = null; mode = null;
+  }, {passive:false});
+  sl.addEventListener('touchcancel', () => { if(mode === 'drag') finish(); t0 = null; mode = null; });
+
+  // --- Maus und Stift
+  let pid = null;
+  sl.addEventListener('pointerdown', e => {
+    if(e.pointerType === 'touch' || e.button > 0) return;
+    pid = e.pointerId; try{ sl.setPointerCapture(pid); }catch(_){}
+    begin(); setVal(r, valueAt(e.clientX), true); e.preventDefault();
   });
-  const end = (e, tap) => {
-    if(!start || e.pointerId !== start.id) return;
-    if(tap && !drag && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 8) setVal(r, valueAt(e.clientX));
-    start = null; drag = false; sl.classList.remove('drag');
-  };
-  sl.addEventListener('pointerup', e => end(e, true));
-  sl.addEventListener('pointercancel', e => end(e, false));
+  sl.addEventListener('pointermove', e => { if(e.pointerId === pid) setVal(r, valueAt(e.clientX), true); });
+  const pend = e => { if(e.pointerId !== pid) return; pid = null; finish(); };
+  sl.addEventListener('pointerup', pend);
+  sl.addEventListener('pointercancel', pend);
+  sl.addEventListener('contextmenu', e => e.preventDefault());
 }
-function setVal(r, shown){
+/* Neuzeichnen höchstens einmal pro Bildschirmbild */
+let rafId = 0;
+function scheduleRender(){ if(!rafId) rafId = requestAnimationFrame(() => { rafId = 0; render(); }); }
+function setVal(r, shown, live){
   const c = P.inputs[r.k], f = conv(r);
   let v = shown / f;
   if(!isFinite(v)) v = c.min;
   v = Math.max(c.min, Math.min(c.max, v));
   st[r.k] = v;
   if(r.k === 'passenger') st.ballastFront = v > P.twoOccupant;
-  st.edited = true; save(); render();
+  st.edited = true;
+  if(live){ scheduleRender(); } else { save(); render(); }
 }
 function layoutRows(){
   ROWS.forEach(r => {
