@@ -110,7 +110,9 @@ main{max-width:1240px;margin:0 auto;padding:8px clamp(14px,3vw,24px) 40px;displa
 .field small{font-size:13px;opacity:.75}
 .field .num{font-size:clamp(24px,4vw,34px);line-height:1.05;font-weight:700}
 .field .sub{font-size:15px;font-weight:600}
-.field.bad{background:var(--badBg);color:var(--bad)}
+.field.bad{background:var(--badBg)}
+.field .num,.field .sub{align-self:flex-start;border-radius:6px;padding:0 4px;margin-left:-4px}
+.field .hit{background:var(--bad);color:#fff}
 @media(max-width:899px){.field{position:fixed;left:0;right:0;bottom:0;z-index:5;border-radius:14px 14px 0 0;padding:10px clamp(14px,3vw,24px) calc(10px + env(safe-area-inset-bottom));box-shadow:0 -4px 16px rgba(0,0,0,.12)}
 .field .num{font-size:22px}.field .sub{font-size:13px}.field small{font-size:12px}
 body{padding-bottom:96px}}
@@ -129,7 +131,7 @@ body{padding-bottom:96px}}
     <div><small>Ohne Kraftstoff</small><span class="num" id="o-zf-w">–</span><span class="sub" id="o-zf-cg">–</span></div>
     <div><small>Kraftstoff</small><span class="num" id="o-fuel">–</span><span class="sub" id="o-fuel-v">–</span></div>
   </div>
-  <div class="alert" id="warn" role="alert"><b>WARNUNG</b>Schwerpunkt außerhalb der Hüllkurve</div>
+  <div class="alert" id="warn" role="alert"><b>WARNUNG</b><ul id="warn-list"></ul></div>
   <div class="alert" id="caut"><b>VORSICHT</b><ul id="caut-list"></ul></div>
   <svg id="chart" role="img" aria-label="Schwerpunkt-Hüllkurve mit Start- und Nullkraftstoffpunkt"></svg>
   <p class="legal">Inoffizieller Nachbau, kein Produkt des Herstellers. Daten Shark 600: Flughandbuch SHARK600_MA_168 Rev. B. Die Berechnung ersetzt nicht die Prüfung mit den Diagrammen in Abschnitt 6 des Flughandbuchs. Die Verantwortung für die korrekte Beladung liegt beim Piloten.</p>
@@ -202,6 +204,19 @@ function inside(poly, x, y){
   }
   return c;
 }
+// vordere und hintere Schwerpunktgrenze der Kontur auf Höhe der Masse w
+function cgLimits(poly, w){
+  const ys = poly.map(q => q[1]);
+  const y = Math.max(Math.min(...ys), Math.min(Math.max(...ys), w));
+  const xs = [];
+  for(let i=0, j=poly.length-1; i<poly.length; j=i++){
+    const [x1,y1] = poly[j], [x2,y2] = poly[i];
+    if((y >= Math.min(y1,y2)) && (y <= Math.max(y1,y2))){
+      if(y1 === y2){ xs.push(x1, x2); } else { xs.push(x1 + (x2-x1)*(y-y1)/(y2-y1)); }
+    }
+  }
+  return [Math.min(...xs), Math.max(...xs)];
+}
 function calc(p, s){
   const fuelKg = s.fuel * p.fuelDensity;
   const bArm = s.ballastFront ? p.arms.ballastFront : p.arms.ballastRear;
@@ -211,14 +226,32 @@ function calc(p, s){
   const toW = zfW + fuelKg, toM = zfM + fuelKg*p.arms.fuel;
   const cg = (m,w) => (m/w - p.refMac)/p.mac*100;
   const zf = {w:zfW, cg:cg(zfM,zfW)}, to = {w:toW, cg:cg(toM,toW)};
-  zf.ok = inside(p.envelope, zf.cg, zf.w);
-  to.ok = inside(p.envelope, to.cg, to.w);
+  // Schwerpunkt gegen die Grenzen der Hüllkurve auf dieser Masse prüfen (Masse auf den Kurvenbereich begrenzt),
+  // Masse getrennt gegen MTOW. Bei der 472er zählt für den Schwerpunkt die volle (gestrichelte) Kontur.
+  const cgPoly = p.envelopeBeyond || p.envelope;
+  const check = pt => {
+    const [lo, hi] = cgLimits(cgPoly, pt.w);
+    pt.fwd = pt.cg < lo - 1e-9; pt.aft = pt.cg > hi + 1e-9;
+    pt.cgOk = !pt.fwd && !pt.aft;
+    pt.wOk = pt.w <= p.mtow + 1e-9;
+    pt.ok = pt.cgOk && pt.wOk;
+  };
+  check(zf); check(to);
+  const warnings = [];
+  const side = pt => pt.fwd ? 'zu weit vorne' : 'zu weit hinten';
+  if(!to.cgOk) warnings.push(`Schwerpunkt beim Start außerhalb der Hüllkurve (${side(to)})`);
+  if(!zf.cgOk) warnings.push(`Schwerpunkt ohne Kraftstoff außerhalb der Hüllkurve (${side(zf)})`);
+  if(!to.wOk) warnings.push(`Startmasse über MTOW ${p.mtow.toLocaleString('de-DE')} kg`);
+  if(!zf.wOk) warnings.push(`Schon ohne Kraftstoff über MTOW ${p.mtow.toLocaleString('de-DE')} kg`);
   const cautions = [];
-  if(s.pilot > p.maxOccupant || s.passenger > p.maxOccupant) cautions.push(`Einzelner Insasse über ${p.maxOccupant} kg`);
-  if(s.pilot + s.passenger > p.maxPax) cautions.push(`Insassen zusammen über ${p.maxPax} kg`);
-  if(zfW > p.mtow || toW > p.mtow) cautions.push(`Startmasse über MTOW ${p.mtow.toLocaleString('de-DE')} kg`);
-  if(s.passenger > p.twoOccupant && s.fuel > p.maxFuel2) cautions.push(`Mehr als ${p.maxFuel2} L Kraftstoff mit 2 Insassen`);
-  return {zf, to, fuelKg, cautions, ok: zf.ok && to.ok};
+  const occ = s.pilot > p.maxOccupant || s.passenger > p.maxOccupant;
+  const pax = s.pilot + s.passenger > p.maxPax;
+  const fuel = s.passenger > p.twoOccupant && s.fuel > p.maxFuel2;
+  if(occ) cautions.push(`Einzelner Insasse über ${p.maxOccupant} kg`);
+  if(pax) cautions.push(`Insassen zusammen über ${p.maxPax} kg`);
+  if(fuel) cautions.push(`Mehr als ${p.maxFuel2} L Kraftstoff mit 2 Insassen`);
+  const cgOk = zf.cgOk && to.cgOk;
+  return {zf, to, fuelKg, warnings, cautions, fuelHit: fuel, cgOk, ok: zf.ok && to.ok, any: warnings.length + cautions.length > 0};
 }
 window.calcWB = calc; window.PROFILES = PROFILES;
 
@@ -386,8 +419,14 @@ function render(){
   $('o-zf-cg').textContent = fmt(res.zf.cg,1) + ' % MAC';
   $('o-fuel').textContent = fmt(res.fuelKg*wF()) + ' ' + wU();
   $('o-fuel-v').textContent = (st.imperial ? fmt(st.fuel/GAL,1) : fmt(st.fuel)) + ' ' + vU();
-  $('field').classList.toggle('bad', !res.ok);
-  $('warn').style.display = res.ok ? 'none' : 'block';
+  $('field').classList.toggle('bad', res.any);
+  $('o-to-w').classList.toggle('hit', !res.to.wOk);
+  $('o-to-cg').classList.toggle('hit', !res.to.cgOk);
+  $('o-zf-w').classList.toggle('hit', !res.zf.wOk);
+  $('o-zf-cg').classList.toggle('hit', !res.zf.cgOk);
+  $('o-fuel-v').classList.toggle('hit', res.fuelHit);
+  $('warn').style.display = res.warnings.length ? 'block' : 'none';
+  $('warn-list').innerHTML = res.warnings.map(t => `<li>${t}</li>`).join('');
   $('caut').style.display = res.cautions.length ? 'block' : 'none';
   $('caut-list').innerHTML = res.cautions.map(t => `<li>${t}</li>`).join('');
   draw();
@@ -426,9 +465,13 @@ function draw(){
     g += `<polygon points="${full}" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="1.5" stroke-dasharray="6 5"/>`;
     g += `<line x1="${m.l}" x2="${W-m.r}" y1="${sy(P.mtow*f)}" y2="${sy(P.mtow*f)}" stroke="${bad}" stroke-width="1.5" stroke-dasharray="2 4"/>`;
   }
-  g += `<polygon points="${env}" fill="${last.ok ? 'rgba(184,245,208,.45)' : 'rgba(212,22,11,.08)'}" stroke="${last.ok ? ink : bad}" stroke-width="${last.ok ? 2 : 2.5}"/>`;
+  g += `<polygon points="${env}" fill="${last.cgOk ? 'rgba(184,245,208,.45)' : 'rgba(212,22,11,.08)'}" stroke="${last.cgOk ? ink : bad}" stroke-width="${last.cgOk ? 2 : 2.5}"/>`;
   // MTOW-Beschriftung
-  g += `<text x="${sx(27)}" y="${sy(P.mtow*f)-6}" text-anchor="middle" font-size="11" fill="${P.envelopeBeyond ? bad : 'currentColor'}" fill-opacity="${P.envelopeBeyond ? 1 : .6}">MTOW ${fmt(P.mtow*f, Number.isInteger(P.mtow*f)?0:1)} ${wU()}</text>`;
+  { const mid = (sx(xlo)+sx(x1))/2, pts = [sx(last.to.cg), sx(last.zf.cg)];
+    const nearY = Math.abs(sy(last.to.w*f) - sy(P.mtow*f)) < 40 || Math.abs(sy(last.zf.w*f) - sy(P.mtow*f)) < 40;
+    const leftSide = nearY && pts.some(x => x > mid);
+    const lx = nearY ? (leftSide ? m.l + 6 : W - m.r - 6) : sx(27), la = nearY ? (leftSide ? 'start' : 'end') : 'middle';
+    g += `<text x="${lx}" y="${sy(P.mtow*f)-6}" text-anchor="${la}" font-size="11" fill="${P.envelopeBeyond ? bad : 'currentColor'}" fill-opacity="${P.envelopeBeyond ? 1 : .6}">MTOW ${fmt(P.mtow*f, Number.isInteger(P.mtow*f)?0:1)} ${wU()}</text>`; }
   const pE = [sx(+st.ecg), sy(st.ew*f)], pZ = [sx(last.zf.cg), sy(last.zf.w*f)], pT = [sx(last.to.cg), sy(last.to.w*f)];
   g += `<line x1="${pZ[0]}" y1="${pZ[1]}" x2="${pT[0]}" y2="${pT[1]}" stroke="currentColor" stroke-width="2"/>`;
   const dot = (p, ok, lbl, anchor) => `<circle cx="${p[0]}" cy="${p[1]}" r="5.5" fill="${ok ? 'currentColor' : bad}"/><text x="${p[0] + (anchor==='end'?-10:10)}" y="${p[1]+4}" text-anchor="${anchor}" font-size="12" font-weight="600" fill="${ok ? 'currentColor' : bad}">${lbl}</text>`;
