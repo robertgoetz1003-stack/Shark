@@ -63,15 +63,17 @@ main{max-width:1240px;margin:0 auto;padding:8px clamp(14px,3vw,24px) 40px;displa
 .row .val span{font-size:14px;color:var(--mute);width:28px}
 @media(max-width:560px){.row{grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;padding:12px 0}.row .sl{grid-column:1/-1;grid-row:2}
 .ballast{grid-template-columns:auto minmax(0,1fr) auto!important;gap:10px!important}.seg button{padding:8px 14px}}
-.sl{position:relative;padding:0 11px 20px;touch-action:pan-y}
+.sl{position:relative;padding:16px 14px 30px;margin:-8px 0 -10px;touch-action:pan-y;cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 .trk{position:relative;height:10px;border-radius:5px;background:var(--track);overflow:hidden}
 .zone{position:absolute;top:0;bottom:0;right:0;background:var(--zone)}
 .zone.hot{background:var(--bad);opacity:.45}
 .fill{position:absolute;top:0;bottom:0;left:0;background:var(--ink)}
-.sl input[type=range]{position:absolute;top:-14px;left:0;width:100%;height:38px;margin:0;opacity:0;cursor:pointer}
+.sl input[type=range]{position:absolute;top:0;left:0;width:100%;height:100%;margin:0;opacity:0;pointer-events:none}
 .sl .inner{position:relative}
 .sl input[type=range]{z-index:2}
-.thumb{position:absolute;top:-6px;width:22px;height:22px;margin-left:-11px;border-radius:50%;background:var(--bg);border:3px solid var(--ink);pointer-events:none}
+.thumb{position:absolute;top:-7px;width:24px;height:24px;margin-left:-12px;border-radius:50%;background:var(--bg);border:3px solid var(--ink);pointer-events:none;transition:transform .12s}
+.sl.drag .thumb{transform:scale(1.25)}
+@media(pointer:coarse){.trk{height:12px;border-radius:6px}.thumb{top:-9px;width:30px;height:30px;margin-left:-15px;border-width:4px}.pips{top:25px}.sl{padding-bottom:34px}}
 .sl:has(input:focus-visible) .thumb{outline:3px solid var(--ink);outline-offset:2px}
 .pips{position:absolute;left:0;right:0;top:14px;height:16px;font-size:12px;color:var(--mute)}
 .pips i{position:absolute;transform:translateX(-50%);font-style:normal;white-space:nowrap}
@@ -262,10 +264,44 @@ function buildRows(){
   ROWS.forEach(r => {
     const rng = $('r-'+r.k), num = $('n-'+r.k);
     rng.addEventListener('input', () => setVal(r, +rng.value));
+    attachPointer(r, rng);
     num.addEventListener('change', () => setVal(r, +num.value));
   });
 }
 function conv(r){ return r.vol ? vF() : wF(); }
+/* Tippen oder waagerecht ziehen irgendwo auf der Fläche; senkrechtes Wischen scrollt die Seite */
+function attachPointer(r, rng){
+  const sl = rng.closest('.sl'), trk = sl.querySelector('.trk');
+  let start = null, drag = false;
+  const valueAt = x => {
+    const b = trk.getBoundingClientRect();
+    const t = Math.max(0, Math.min(1, (x - b.left) / b.width));
+    const lo = +rng.min, hi = +rng.max, step = +rng.step || 1;
+    return Math.round((lo + t*(hi - lo)) / step) * step;
+  };
+  sl.addEventListener('pointerdown', e => {
+    if(e.button > 0) return;
+    start = {x:e.clientX, y:e.clientY, id:e.pointerId};
+    drag = e.pointerType === 'mouse';
+    if(drag){ sl.setPointerCapture(e.pointerId); sl.classList.add('drag'); setVal(r, valueAt(e.clientX)); e.preventDefault(); }
+  });
+  sl.addEventListener('pointermove', e => {
+    if(!start || e.pointerId !== start.id) return;
+    const dx = e.clientX - start.x, dy = e.clientY - start.y;
+    if(!drag && Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy)){
+      drag = true; sl.classList.add('drag');
+      try{ sl.setPointerCapture(e.pointerId); }catch(_){}
+    }
+    if(drag){ setVal(r, valueAt(e.clientX)); e.preventDefault(); }
+  });
+  const end = (e, tap) => {
+    if(!start || e.pointerId !== start.id) return;
+    if(tap && !drag && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 8) setVal(r, valueAt(e.clientX));
+    start = null; drag = false; sl.classList.remove('drag');
+  };
+  sl.addEventListener('pointerup', e => end(e, true));
+  sl.addEventListener('pointercancel', e => end(e, false));
+}
 function setVal(r, shown){
   const c = P.inputs[r.k], f = conv(r);
   let v = shown / f;
